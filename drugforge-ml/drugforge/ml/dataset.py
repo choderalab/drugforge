@@ -3,12 +3,10 @@ import random
 import numpy as np
 import pandas as pd
 import torch
-from drugforge.data.backend.openeye import oechem
+from drugforge.data.backend.openeye import featurize_smiles, oechem
 from drugforge.data.schema.complex import Complex
 from drugforge.data.schema.ligand import Ligand
 from torch.utils.data import Dataset
-
-from drugforge.data.backend.openeye import featurize_smiles
 
 
 class DockedDataset(Dataset):
