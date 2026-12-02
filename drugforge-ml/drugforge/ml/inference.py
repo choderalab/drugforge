@@ -441,7 +441,7 @@ class ModelInference(InferenceBase):
         """
         match self.representation_type:
             case RepresentationType.gat:
-                return "g" in input_data
+                return ("x" in input_data) and ("edge_index" in input_data)
             case RepresentationType.schnet:
                 return ("z" in input_data) and ("pos" in input_data)
             case RepresentationType.e3nn:

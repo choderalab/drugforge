@@ -89,8 +89,7 @@ def graph_dataset(
             experimental_compound_data_1,
             experimental_compound_data_1_reordered,
             experimental_compound_data_2,
-        ],
-        node_featurizer=CanonicalAtomFeaturizer(),
+        ]
     )
     yield gds
 
