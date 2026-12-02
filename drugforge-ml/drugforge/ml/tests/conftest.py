@@ -1,7 +1,6 @@
 import os
 
 import pytest
-from dgllife.utils import CanonicalAtomFeaturizer
 from drugforge.data.schema.experimental import ExperimentalCompoundData
 from drugforge.ml.dataset import GraphDataset
 from rdkit import Chem
