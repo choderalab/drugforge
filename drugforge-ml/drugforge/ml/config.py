@@ -16,6 +16,7 @@ from drugforge.data.schema.ligand import Ligand
 from drugforge.data.util.stringenum import StringEnum
 from drugforge.data.util.utils import extract_compounds_from_filenames
 from drugforge.ml.dataset import (
+    DGLGraphDataset,
     DockedDataset,
     GraphDataset,
     GroupedDockedDataset,
@@ -302,6 +303,7 @@ class DatasetType(StringEnum):
     """
 
     graph = "graph"
+    dgl_graph = "dgl_graph"
     structural = "structural"
     split = "split"
 
@@ -419,28 +421,28 @@ class DatasetConfig(ConfigBase):
 
         inp = self.input_data[0]
         match self.ds_type:
-            case DatasetType.graph:
+            case DatasetType.graph | DatasetType.dgl_graph:
                 if not isinstance(inp, Ligand):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Ligand input data for graph-based model, but got "
                         f"{type(inp)}."
                     )
 
             case DatasetType.structural:
                 if not isinstance(inp, Complex):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Complex input data for structure-based model, but "
                         f"got {type(inp)}."
                     )
             case DatasetType.split:
                 # Still need to make sure we have Complex data
                 if not isinstance(inp, Complex):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Complex input data for structure-based model, but "
                         f"got {type(inp)}."
                     )
             case other:
-                raise ValueError(f"Unknown dataset type {other}.")
+                raise TypeError(f"Unknown dataset type {other}.")
 
         return self
 
@@ -489,7 +491,7 @@ class DatasetConfig(ConfigBase):
         return super().model_dump_json(**kwargs)
 
     @classmethod
-    def from_exp_file(cls, exp_file: Path, **config_kwargs):
+    def from_exp_file(cls, exp_file: Path, ml_backend="pyg", **config_kwargs):
         """
         Build a graph DatasetConfig from an experimental data file.
 
@@ -497,6 +499,8 @@ class DatasetConfig(ConfigBase):
         ----------
         exp_file : Path
             JSON file giving a list of ExperimentalDataCompound objects
+        ml_backend : str, default="pyg"
+            Build a dataset for a PyG-based ("pyg") or DGL-based ("dgl") model
         config_kwargs
             Other kwargs that are passed to the class constructor
 
@@ -505,6 +509,10 @@ class DatasetConfig(ConfigBase):
         -------
         DatasetConfig
         """
+
+        ml_backend = ml_backend.lower()
+        if ml_backend not in {"pyg", "dgl"}:
+            raise ValueError(f"Unknown value for ml_backend: {ml_backend}")
 
         # Parse experimental data
         exp_compounds = [
@@ -532,8 +540,13 @@ class DatasetConfig(ConfigBase):
             if k not in {"ds_type", "exp_data", "input_data"}
         }
 
+        if ml_backend == "pyg":
+            ds_type = DatasetType.graph
+        else:
+            ds_type = DatasetType.dgl_graph
+
         return cls(
-            ds_type=DatasetType.graph,
+            ds_type=ds_type,
             exp_data=exp_data,
             input_data=input_data,
             **config_kwargs,
@@ -680,7 +693,14 @@ class DatasetConfig(ConfigBase):
         # Build directly from Complexes/Ligands
         match self.ds_type:
             case DatasetType.graph:
-                from dgllife.utils import CanonicalAtomFeaturizer
+                ds = GraphDataset.from_ligands(self.input_data, exp_dict=self.exp_data)
+            case DatasetType.dgl_graph:
+                try:
+                    from dgllife.utils import CanonicalAtomFeaturizer
+                except ModuleNotFoundError:
+                    raise ModuleNotFoundError(
+                        "DGL not installed, can't build DGL-based dataset."
+                    )
 
                 ds = GraphDataset.from_ligands(
                     self.input_data,
@@ -876,13 +896,15 @@ class DatasetSplitterConfig(ConfigBase):
 
         return self
 
-    def split(self, ds: DockedDataset | GraphDataset | GroupedDockedDataset):
+    def split(
+        self, ds: DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
+    ):
         """
         Dispatch method for spliting ds into train, val, and test splits.
 
         Parameters
         ----------
-        ds : DockedDataset | GraphDataset | GroupedDockedDataset
+        ds : DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
             Full ML dataset to split
 
         Returns
@@ -954,13 +976,15 @@ class DatasetSplitterConfig(ConfigBase):
 
         return all_subsets
 
-    def _split_random(self, ds: DockedDataset | GraphDataset | GroupedDockedDataset):
+    def _split_random(
+        self, ds: DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
+    ):
         """
         Random split.
 
         Parameters
         ----------
-        ds : DockedDataset | GraphDataset | GroupedDockedDataset
+        ds : DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
             Full ML dataset to split
 
         Returns
@@ -1019,13 +1043,15 @@ class DatasetSplitterConfig(ConfigBase):
 
         return ds_train, ds_val, ds_test
 
-    def _split_temporal(self, ds: DockedDataset | GraphDataset | GroupedDockedDataset):
+    def _split_temporal(
+        self, ds: DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
+    ):
         """
         Temporal split.
 
         Parameters
         ----------
-        ds : DockedDataset | GraphDataset | GroupedDockedDataset
+        ds : DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
             Full ML dataset to split
 
         Returns
@@ -1089,13 +1115,15 @@ class DatasetSplitterConfig(ConfigBase):
 
         return all_subsets
 
-    def _split_manual(self, ds: DockedDataset | GraphDataset | GroupedDockedDataset):
+    def _split_manual(
+        self, ds: DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
+    ):
         """
         Manual split, based on ``self.split_dict``.
 
         Parameters
         ----------
-        ds : DockedDataset | GraphDataset | GroupedDockedDataset
+        ds : DockedDataset | GraphDataset | DGLGraphDataset | GroupedDockedDataset
             Full ML dataset to split
 
         Returns
