@@ -615,8 +615,13 @@ class GraphDataset(Dataset):
     Class for loading SMILES as graphs for PyG-based models.
     """
 
-    def __init__(self, compounds={}, structures=[]):
+    def __init__(self, compounds: dict | None = None, structures: list | None = None):
         super().__init__()
+
+        if compounds is None:
+            compounds = {}
+        if structures is None:
+            structures = []
 
         self.compounds = compounds
         self.structures = structures
@@ -625,7 +630,7 @@ class GraphDataset(Dataset):
     def from_ligands(
         cls,
         ligands: list[Ligand],
-        exp_dict: dict = {},
+        exp_dict: dict | None = None,
         smiles_featurizer=None,
     ):
         """
@@ -638,6 +643,9 @@ class GraphDataset(Dataset):
             compound will be added to the pose representation of each Complex containing
             a ligand witht that compound_id
         """
+        if exp_dict is None:
+            exp_dict = {}
+
         if smiles_featurizer is None:
             from asapdiscovery.data.backend.openeye import featurize_smiles
 
@@ -687,7 +695,7 @@ class GraphDataset(Dataset):
     def from_exp_compounds(
         cls,
         exp_compounds,
-        exp_dict: dict = {},
+        exp_dict: dict | None = None,
     ):
         """
         Parameters
@@ -701,6 +709,9 @@ class GraphDataset(Dataset):
 
         """
         from asapdiscovery.data.backend.openeye import featurize_smiles
+
+        if exp_dict is None:
+            exp_dict = {}
 
         compounds = {}
         structures = []
@@ -830,8 +841,18 @@ class DGLGraphDataset(Dataset):
     Class for loading SMILES as graphs for DGL-based models.
     """
 
-    def __init__(self, compounds={}, structures=[], random_iter=False):
+    def __init__(
+        self,
+        compounds: dict | None = None,
+        structures: list | None = None,
+        random_iter=False,
+    ):
         super().__init__()
+
+        if compounds is None:
+            compounds = {}
+        if structures is None:
+            structures = []
 
         self.compounds = compounds
         self.structures = structures
@@ -841,7 +862,7 @@ class DGLGraphDataset(Dataset):
     def from_ligands(
         cls,
         ligands: list[Ligand],
-        exp_dict: dict = {},
+        exp_dict: dict | None = None,
         node_featurizer=None,
         edge_featurizer=None,
         random_iter=False,
@@ -862,6 +883,8 @@ class DGLGraphDataset(Dataset):
         random_iter : bool, default=False
             Iterate through the dataset randomly each time
         """
+        if exp_dict is None:
+            exp_dict = {}
 
         # Function for encoding SMILES to a graph
         smiles_to_g = SMILESToBigraph(
@@ -912,7 +935,7 @@ class DGLGraphDataset(Dataset):
     def from_exp_compounds(
         cls,
         exp_compounds,
-        exp_dict: dict = {},
+        exp_dict: dict | None = None,
         node_featurizer=None,
         edge_featurizer=None,
         random_iter=False,
@@ -934,6 +957,9 @@ class DGLGraphDataset(Dataset):
             Iterate through the dataset randomly each time
 
         """
+        if exp_dict is None:
+            exp_dict = {}
+
         # Function for encoding SMILES to a graph
         smiles_to_g = SMILESToBigraph(
             add_self_loop=True,
