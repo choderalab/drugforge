@@ -8,7 +8,6 @@ import numpy as np
 import torch
 
 # static import of models from base yaml here
-from dgllife.utils import CanonicalAtomFeaturizer
 from drugforge.data.backend.openeye import oechem
 from drugforge.data.schema.complex import Complex
 from drugforge.data.schema.ligand import Ligand
@@ -454,8 +453,7 @@ class ModelInference(InferenceBase):
     def predict_from_smiles(
         self,
         smiles: Union[str, list[str]],
-        node_featurizer=None,
-        edge_featurizer=None,
+        smiles_featurizer=None,
         return_err=False,
     ) -> Union[np.ndarray, float]:
         """Predict on a list of SMILES strings, or a single SMILES string.
@@ -464,10 +462,6 @@ class ModelInference(InferenceBase):
         ----------
         smiles : Union[str, list[str]]
             SMILES string or list of SMILES strings.
-        node_featurizer : BaseAtomFeaturizer, optional
-            Featurizer for node data
-        edge_featurizer : BaseBondFeaturizer, optional
-            Featurizer for edges
         return_err: bool, default=False
 
         Returns
@@ -491,11 +485,7 @@ class ModelInference(InferenceBase):
             for i, smi in enumerate(smiles)
         ]
 
-        if not node_featurizer:
-            node_featurizer = CanonicalAtomFeaturizer()
-        ds = GraphDataset.from_ligands(
-            ligands, node_featurizer=node_featurizer, edge_featurizer=edge_featurizer
-        )
+        ds = GraphDataset.from_ligands(ligands, smiles_featurizer=smiles_featurizer)
 
         return self.predict_ds(ds, return_err)
 
