@@ -697,7 +697,7 @@ class GraphDataset(Dataset):
             a ligand witht that compound_id
 
         """
-        from asapdiscovery.data.backend.openeye import featurize_smiles
+        from drugforge.data.backend.openeye import featurize_smiles
 
         if exp_dict is None:
             exp_dict = {}
