@@ -421,26 +421,26 @@ class DatasetConfig(ConfigBase):
         match self.ds_type:
             case DatasetType.graph:
                 if not isinstance(inp, Ligand):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Ligand input data for graph-based model, but got "
                         f"{type(inp)}."
                     )
 
             case DatasetType.structural:
                 if not isinstance(inp, Complex):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Complex input data for structure-based model, but "
                         f"got {type(inp)}."
                     )
             case DatasetType.split:
                 # Still need to make sure we have Complex data
                 if not isinstance(inp, Complex):
-                    raise ValueError(
+                    raise TypeError(
                         "Expected Complex input data for structure-based model, but "
                         f"got {type(inp)}."
                     )
             case other:
-                raise ValueError(f"Unknown dataset type {other}.")
+                raise TypeError(f"Unknown dataset type {other}.")
 
         return self
 
@@ -680,13 +680,7 @@ class DatasetConfig(ConfigBase):
         # Build directly from Complexes/Ligands
         match self.ds_type:
             case DatasetType.graph:
-                from dgllife.utils import CanonicalAtomFeaturizer
-
-                ds = GraphDataset.from_ligands(
-                    self.input_data,
-                    exp_dict=self.exp_data,
-                    node_featurizer=CanonicalAtomFeaturizer(),
-                )
+                ds = GraphDataset.from_ligands(self.input_data, exp_dict=self.exp_data)
             case DatasetType.structural:
                 if self.grouped:
                     ds = GroupedDockedDataset.from_complexes(

@@ -183,10 +183,14 @@ def test_graph_dataset_config(ligand_sdf):
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test1"
+    assert "x" in pose
+    assert "edge_index" in pose
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test2"
+    assert "x" in pose
+    assert "edge_index" in pose
 
 
 def test_graph_dataset_config_exp_dict(ligand_sdf):
@@ -208,11 +212,15 @@ def test_graph_dataset_config_exp_dict(ligand_sdf):
     assert xtal_id == "NA"
     assert compound_id == "test1"
     assert pose["pIC50"] == 5
+    assert "x" in pose
+    assert "edge_index" in pose
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test2"
     assert pose["pIC50"] == 6
+    assert "x" in pose
+    assert "edge_index" in pose
 
 
 def test_random_splitting_no_seed(ligand_sdf):
@@ -226,7 +234,7 @@ def test_random_splitting_no_seed(ligand_sdf):
 
     # Make sure that each split in each splitting instance is the right length
     try:
-        assert all([len(sp[0]) == 8 for sp in all_splits])
+        assert all(len(sp[0]) == 8 for sp in all_splits)
     except AssertionError as e:
         print([(len(sp[0]), len(sp[1]), len(sp[2])) for sp in all_splits], flush=True)
         print(
@@ -234,8 +242,8 @@ def test_random_splitting_no_seed(ligand_sdf):
             flush=True,
         )
         raise e
-    assert all([len(sp[1]) == 1 for sp in all_splits])
-    assert all([len(sp[2]) == 1 for sp in all_splits])
+    assert all(len(sp[1]) == 1 for sp in all_splits)
+    assert all(len(sp[2]) == 1 for sp in all_splits)
 
     # Make sure that each split keeps all compounds and there are no duplicates
     for sp in all_splits:
@@ -267,7 +275,7 @@ def test_random_splitting_set_seed(ligand_sdf):
 
     # Make sure that each split in each splitting instance is the right length
     try:
-        assert all([len(sp[0]) == 8 for sp in all_splits])
+        assert all(len(sp[0]) == 8 for sp in all_splits)
     except AssertionError as e:
         print([(len(sp[0]), len(sp[1]), len(sp[2])) for sp in all_splits], flush=True)
         print(
@@ -275,8 +283,8 @@ def test_random_splitting_set_seed(ligand_sdf):
             flush=True,
         )
         raise e
-    assert all([len(sp[1]) == 1 for sp in all_splits])
-    assert all([len(sp[2]) == 1 for sp in all_splits])
+    assert all(len(sp[1]) == 1 for sp in all_splits)
+    assert all(len(sp[2]) == 1 for sp in all_splits)
 
     # Make sure that each split keeps all compounds and there are no duplicates
     for sp in all_splits:

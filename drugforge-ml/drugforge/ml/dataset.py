@@ -3,8 +3,7 @@ import random
 import numpy as np
 import pandas as pd
 import torch
-from dgllife.utils import CanonicalAtomFeaturizer, SMILESToBigraph
-from drugforge.data.backend.openeye import oechem
+from drugforge.data.backend.openeye import featurize_smiles, oechem
 from drugforge.data.schema.complex import Complex
 from drugforge.data.schema.ligand import Ligand
 from torch.utils.data import Dataset
@@ -344,18 +343,10 @@ class SplitDockedDataset(DockedDataset):
         lig_idx = complex_pose["lig"]
         prot_pose = {k: complex_pose[k][~lig_idx] for k in ["pos", "z", "x", "b"]}
 
-        # Convert ligand to a DGL graph
-        # Function for encoding SMILES to a graph
-        smiles_to_g = SMILESToBigraph(
-            add_self_loop=True,
-            node_featurizer=CanonicalAtomFeaturizer(),
-            edge_featurizer=None,
-        )
-        g = smiles_to_g(comp.ligand.smiles)
-        if g is None:
-            print(f"{compound} ligand couldn't be converted to graph", flush=True)
-            return None
-        lig_pose = {"g": g}
+        # Convert ligand to PyG inputs
+        feature_tensor, bond_list_tensor = featurize_smiles(comp.ligand.smiles)
+
+        lig_pose = {"x": feature_tensor, "edge_index": bond_list_tensor}
 
         pose["complex"] = complex_pose
         pose["protein"] = prot_pose
@@ -612,49 +603,44 @@ class GroupedDockedDataset(Dataset):
 
 class GraphDataset(Dataset):
     """
-    Class for loading SMILES as graphs.
+    Class for loading SMILES as graphs for PyG-based models.
     """
 
-    def __init__(self, compounds={}, structures=[], random_iter=False):
+    def __init__(self, compounds: dict | None = None, structures: list | None = None):
         super().__init__()
+
+        if compounds is None:
+            compounds = {}
+        if structures is None:
+            structures = []
 
         self.compounds = compounds
         self.structures = structures
-        self.random_iter = random_iter
 
     @classmethod
     def from_ligands(
         cls,
         ligands: list[Ligand],
-        exp_dict: dict = {},
-        node_featurizer=None,
-        edge_featurizer=None,
-        random_iter=False,
+        exp_dict: dict | None = None,
+        smiles_featurizer=None,
     ):
         """
         Parameters
         ----------
         ligands : list[Ligands]
-            List of Ligand schema objects to build into a GraphDataset object
+            List of Ligand schema objects to build into a PygGraphDataset object
         exp_dict : dict[str, dict[str, int | float]], optional
             Dict mapping compound_id to an experimental results dict. The dict for a
             compound will be added to the pose representation of each Complex containing
             a ligand witht that compound_id
-        node_featurizer : BaseAtomFeaturizer, optional
-            Featurizer for node data
-        edge_featurizer : BaseBondFeaturizer, optional
-            Featurizer for edges
-        random_iter : bool, default=False
-            Iterate through the dataset randomly each time
         """
+        if exp_dict is None:
+            exp_dict = {}
+
+        if smiles_featurizer is None:
+            smiles_featurizer = featurize_smiles
 
         # Function for encoding SMILES to a graph
-        smiles_to_g = SMILESToBigraph(
-            add_self_loop=True,
-            node_featurizer=node_featurizer,
-            edge_featurizer=edge_featurizer,
-        )
-
         compounds = {}
         structures = []
         for i, lig in enumerate(ligands):
@@ -665,8 +651,8 @@ class GraphDataset(Dataset):
             #  attached to a protein structure at all
             compound = ("NA", compound_id)
 
-            # Generate DGL graph
-            g = smiles_to_g(smiles)
+            # Featurize mol
+            feature_tensor, bond_list_tensor = smiles_featurizer(smiles)
 
             # Gather experimental data
             try:
@@ -685,22 +671,20 @@ class GraphDataset(Dataset):
             structures.append(
                 {
                     "smiles": smiles,
-                    "g": g,
+                    "x": feature_tensor,
+                    "edge_index": bond_list_tensor,
                     "compound": compound,
                 }
                 | lig_exp_dict
             )
 
-        return cls(compounds, structures, random_iter=random_iter)
+        return cls(compounds, structures)
 
     @classmethod
     def from_exp_compounds(
         cls,
         exp_compounds,
-        exp_dict: dict = {},
-        node_featurizer=None,
-        edge_featurizer=None,
-        random_iter=False,
+        exp_dict: dict | None = None,
     ):
         """
         Parameters
@@ -711,20 +695,12 @@ class GraphDataset(Dataset):
             Dict mapping compound_id to an experimental results dict. The dict for a
             compound will be added to the pose representation of each Complex containing
             a ligand witht that compound_id
-        node_featurizer : BaseAtomFeaturizer, optional
-            Featurizer for node data
-        edge_featurizer : BaseBondFeaturizer, optional
-            Featurizer for edges
-        random_iter : bool, default=False
-            Iterate through the dataset randomly each time
 
         """
-        # Function for encoding SMILES to a graph
-        smiles_to_g = SMILESToBigraph(
-            add_self_loop=True,
-            node_featurizer=node_featurizer,
-            edge_featurizer=edge_featurizer,
-        )
+        from drugforge.data.backend.openeye import featurize_smiles
+
+        if exp_dict is None:
+            exp_dict = {}
 
         compounds = {}
         structures = []
@@ -736,8 +712,8 @@ class GraphDataset(Dataset):
             #  attached to a protein structure at all
             compound = ("NA", compound_id)
 
-            # Generate DGL graph
-            g = smiles_to_g(smiles)
+            # Featurize mol
+            feature_tensor, bond_list_tensor = featurize_smiles(smiles)
 
             # Gather experimental data
             lig_exp_dict = exp_compound.experimental_data.copy()
@@ -753,7 +729,8 @@ class GraphDataset(Dataset):
             structures.append(
                 {
                     "smiles": smiles,
-                    "g": g,
+                    "x": feature_tensor,
+                    "edge_index": bond_list_tensor,
                     "compound": compound,
                 }
                 | exp_compound.experimental_data
@@ -761,7 +738,7 @@ class GraphDataset(Dataset):
                 | {"date_created": exp_compound.date_created}
             )
 
-        return cls(compounds, structures, random_iter=random_iter)
+        return cls(compounds, structures)
 
     def __len__(self):
         return len(self.structures)
@@ -780,8 +757,10 @@ class GraphDataset(Dataset):
         list[tuple]
             List of tuples (crystal_structure, compound_id) for found structures
         list[dict]
-            List of dictionaries with keys
-            - `g`: DGLGraph
+            List of dictionaries with keys (at minimum)
+            - `smiles`: SMILES
+            - `x`: Atom feature tensors
+            - `edge_index`: Tensor giving list of bonds
             - `compound`: tuple of (crystal_structure, compound_id)
         """
         import torch
@@ -842,14 +821,8 @@ class GraphDataset(Dataset):
             return (compounds[0], str_list[0])
 
     def __iter__(self):
-        if self.random_iter:
-            rand_idx = random.sample(range(len(self.structures)), len(self.structures))
-            for i in rand_idx:
-                s = self.structures[i]
-                yield (s["compound"], s)
-        else:
-            for s in self.structures:
-                yield (s["compound"], s)
+        for s in self.structures:
+            yield (s["compound"], s)
 
 
 def dataset_to_dataframe(dataset):

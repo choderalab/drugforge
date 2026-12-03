@@ -1,7 +1,6 @@
 import os
 
 import pytest
-from dgllife.utils import CanonicalAtomFeaturizer
 from drugforge.data.schema.experimental import ExperimentalCompoundData
 from drugforge.ml.dataset import GraphDataset
 from rdkit import Chem
@@ -89,8 +88,7 @@ def graph_dataset(
             experimental_compound_data_1,
             experimental_compound_data_1_reordered,
             experimental_compound_data_2,
-        ],
-        node_featurizer=CanonicalAtomFeaturizer(),
+        ]
     )
     yield gds
 
