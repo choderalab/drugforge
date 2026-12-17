@@ -6,7 +6,7 @@ channels:
 dependencies:
   # Base depends
   - pip
-  - python >=3.10,<3.12
+  - python
   - pydantic >=2.0.0a0
   - pydantic-settings
   - typing-extensions
@@ -70,8 +70,6 @@ dependencies:
   - boto3
 
   # ML
-  - dgl
-  - dgllife
   - mtenn >=0.7.0
   - pytorch
   - pytorch_geometric
@@ -79,5 +77,5 @@ dependencies:
   - pytorch_scatter
   - pytorch_sparse
   - scipy >=1.13.1
-  - torchdata <=0.9.0
+  - torchdata
   - wandb
