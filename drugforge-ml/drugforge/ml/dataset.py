@@ -6,6 +6,7 @@ import torch
 from drugforge.data.backend.openeye import featurize_smiles, oechem
 from drugforge.data.schema.complex import Complex
 from drugforge.data.schema.ligand import Ligand
+from mtenn.data import ModelInput
 from torch.utils.data import Dataset
 
 
@@ -116,7 +117,14 @@ class DockedDataset(Dataset):
         return cls(compound_idxs, structures, random_iter=random_iter)
 
     @staticmethod
-    def _complex_to_pose(comp, compound=None, exp_dict=None, ignore_h=True):
+    def _complex_to_pose(
+        comp,
+        compound=None,
+        exp_dict=None,
+        ignore_h=True,
+        for_e3nn=False,
+        target_props=("pIC50"),
+    ):
         """
         Helper function to convert a Complex to a pose.
         """
@@ -166,17 +174,44 @@ class DockedDataset(Dataset):
             all_lig = all_lig[~h_idx]
             all_one_hot = all_one_hot[~h_idx]
 
-        pose = {
-            "pos": all_pos,
-            "z": all_z,
-            "lig": all_lig,
-            "x": all_one_hot,
-            "b": all_b,
-            "ligand": comp.ligand,
-        }
-        if compound:
-            pose["compound"] = compound
-        return pose | exp_dict
+        if for_e3nn:
+            node_features = all_one_hot
+        else:
+            node_features = all_z
+
+        # Gather target properties/uncertainties/range values
+        target = []
+        target_in_range = []
+        target_stderr = []
+        for prop in target_props:
+            if prop not in exp_dict:
+                raise ValueError(f"property {prop} not found in exp_dict")
+
+            target += [torch.tensor(exp_dict[prop])]
+            target_in_range += [torch.tensor(exp_dict.get(f"{prop}_range", torch.nan))]
+            target_stderr += [torch.tensor(exp_dict.get(f"{prop}_stderr", torch.nan))]
+
+        pose = ModelInput(
+            node_features=node_features,
+            position=all_pos,
+            ligand_index=all_lig,
+            target=torch.stack(target).reshape((1, -1)),
+            target_in_range=torch.stack(target_in_range).reshape((1, -1)),
+            target_stderr=torch.stack(target_stderr).reshape((1, -1)),
+            extra_info={"b": all_b, "compound": compound} | exp_dict,
+        )
+
+        # pose = {
+        #     "pos": all_pos,
+        #     "z": all_z,
+        #     "lig": all_lig,
+        #     "x": all_one_hot,
+        #     "b": all_b,
+        #     "ligand": comp.ligand,
+        # }
+        # if compound:
+        #     pose["compound"] = compound
+        return pose
 
     @classmethod
     def from_files(
