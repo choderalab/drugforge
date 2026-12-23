@@ -133,7 +133,17 @@ class Trainer(BaseModel):
             "Set to -1 (default) to use the entire training set as a batch."
         ),
     )
-    target_prop: str = Field("pIC50", description=("Target property to train against."))
+    target_props: list[str] = Field(
+        ["pIC50"],
+        description=(
+            "Target property(s) to train against. If one value is passed, the same "
+            "target prop will be used for all loss functions. If multiple values are "
+            "passed, there must be one for each loss function, and they will be "
+            "assumed to be in the same order."
+        ),
+        min_length=1,
+        validate_default=True,
+    )
     cont: bool = Field(
         False, description="This is a continuation of a previous training run."
     )
@@ -625,6 +635,33 @@ class Trainer(BaseModel):
 
         return v
 
+    @field_validator("target_props", mode="before")
+    def check_target_props(cls, v, info):
+        """
+        Make sure that we have the right number of target props.
+        """
+        if (len(v) > 0) and (len(v) != len(info.data["loss_configs"])):
+            raise ValueError(
+                f"Mismatch between number of target props ({len(v)}) and number of "
+                f"loss functions ({len(info.data['loss_configs'])})."
+            )
+
+        if len(v) == 1:
+            v = v * len(info.data["loss_configs"])
+
+        return v
+
+    @model_validator(mode="after")
+    def transfer_target_prop(self):
+        """
+        If Trainer is older, will have target_prop specified instead of target_props,
+        so need to transfer those over.
+        """
+        if hasattr(self, "target_prop"):
+            self.target_props = [self.target_prop] * len(self.target_props)
+
+        return self
+
     @field_validator("pred_tracker", mode="before")
     def init_pred_tracker(cls, pred_tracker):
         # If a value was passed, it's already been validated so just return that
@@ -932,35 +969,53 @@ class Trainer(BaseModel):
                     xtal_id = "NA"
                     compound_id = compound
 
-                try:
-                    # convert to float to match other types
-                    target = torch.tensor(
-                        pose[self.target_prop], device=self.device
-                    ).float()
-                except KeyError:
+                all_targets = []
+                all_in_ranges = []
+                all_uncertainties = []
+                for target_prop in self.target_props:
+                    try:
+                        # convert to float to match other types
+                        target = torch.tensor(
+                            pose[target_prop], device=self.device
+                        ).float()
+                    except KeyError:
+                        # If there's no target val just skip this one, assume there will
+                        #  be other targets that do apply
+                        all_targets.append(None)
+                        all_in_ranges.append(None)
+                        all_uncertainties.append(None)
+
+                        continue
+                    in_range = (
+                        torch.tensor(
+                            pose[f"{target_prop}_range"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+                    uncertainty = (
+                        torch.tensor(
+                            pose[f"{target_prop}_stderr"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+
+                    all_targets.append(target)
+                    all_in_ranges.append(in_range)
+                    all_uncertainties.append(uncertainty)
+
+                # Make sure there's at least one target
+                if all([t is None for t in all_targets]):
                     print(
-                        f"{self.target_prop} not found in compound {compound}, skipping.",
+                        f"No targets found in compound {compound}, skipping.",
                         flush=True,
                     )
                     if self.log_file:
                         self.logger.info(
-                            f"{self.target_prop} not found in compound {compound}, skipping."
+                            f"No targets found in compound {compound}, skipping."
                         )
                     continue
-                in_range = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_range"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
-                uncertainty = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_stderr"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
 
                 if self.mtenn_model_config.model_type == ModelType.split:
                     # Data augmentation not yet implemented for split models
@@ -993,28 +1048,51 @@ class Trainer(BaseModel):
 
                 losses = [
                     (
-                        loss_func(
-                            pred, pose_preds, target, in_range, uncertainty
-                        ).reshape((1,))
+                        (
+                            loss_func(
+                                pred, pose_preds, target, in_range, uncertainty
+                            ).reshape((1,))
+                        )
+                        if target is not None
+                        else torch.tensor(torch.nan).reshape((1,))
                     )
-                    for loss_func in self.loss_funcs
+                    for loss_func, target, in_range, uncertainty in zip(
+                        self.loss_funcs, all_targets, all_in_ranges, all_uncertainties
+                    )
                 ]
                 losses = torch.cat(
                     [loss.to(self.device, dtype=torch.float32) for loss in losses]
                 )
 
+                # Index of which preds to use (don't filter based on nan losses bc that
+                #  might happen unintentionally and we want to catch those)
+                use_pred_idx = torch.tensor([t is not None for t in all_targets])
+
+                # Adjust loss weights as needed to rebalance for missing targets
+                use_loss_weights = self.loss_weights.clone().detach()
+                use_loss_weights[~use_pred_idx] = 0
+                use_loss_weights = use_loss_weights / use_loss_weights.sum()
+
                 # Calculate final loss based on loss weights
-                loss = losses.flatten().dot(self.loss_weights)
+                loss = losses.flatten()[use_pred_idx].dot(
+                    use_loss_weights[use_pred_idx]
+                )
 
                 # Update pred_tracker
                 for (
                     loss_val,
                     loss_config,
                     loss_wt,
+                    target_prop,
+                    target,
+                    in_range,
                 ) in zip(
                     losses,
                     self.loss_configs,
-                    self.loss_weights,
+                    use_loss_weights,
+                    self.target_props,
+                    all_targets,
+                    all_in_ranges,
                 ):
                     if target is None:
                         continue
@@ -1025,7 +1103,7 @@ class Trainer(BaseModel):
                         split="train",
                         compound_id=compound_id,
                         xtal_id=xtal_id,
-                        target_prop=self.target_prop,
+                        target_prop=target_prop,
                         target_val=target,
                         in_range=in_range,
                         uncertainty=uncertainty,
@@ -1118,35 +1196,53 @@ class Trainer(BaseModel):
                     xtal_id = "NA"
                     compound_id = compound
 
-                try:
-                    # convert to float to match other types
-                    target = torch.tensor(
-                        pose[self.target_prop], device=self.device
-                    ).float()
-                except KeyError:
+                all_targets = []
+                all_in_ranges = []
+                all_uncertainties = []
+                for target_prop in self.target_props:
+                    try:
+                        # convert to float to match other types
+                        target = torch.tensor(
+                            pose[target_prop], device=self.device
+                        ).float()
+                    except KeyError:
+                        # If there's no target val just skip this one, assume there will
+                        #  be other targets that do apply
+                        all_targets.append(None)
+                        all_in_ranges.append(None)
+                        all_uncertainties.append(None)
+
+                        continue
+                    in_range = (
+                        torch.tensor(
+                            pose[f"{target_prop}_range"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+                    uncertainty = (
+                        torch.tensor(
+                            pose[f"{target_prop}_stderr"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+
+                    all_targets.append(target)
+                    all_in_ranges.append(in_range)
+                    all_uncertainties.append(uncertainty)
+
+                # Make sure there's at least one target
+                if all([t is None for t in all_targets]):
                     print(
-                        f"{self.target_prop} not found in compound {compound}, skipping.",
+                        f"No targets found in compound {compound}, skipping.",
                         flush=True,
                     )
                     if self.log_file:
                         self.logger.info(
-                            f"{self.target_prop} not found in compound {compound}, skipping."
+                            f"No targets found in compound {compound}, skipping."
                         )
                     continue
-                in_range = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_range"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
-                uncertainty = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_stderr"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
 
                 if self.mtenn_model_config.model_type == ModelType.split:
                     # Make prediction and calculate loss
@@ -1169,28 +1265,53 @@ class Trainer(BaseModel):
 
                 losses = [
                     (
-                        loss_func(
-                            pred, pose_preds, target, in_range, uncertainty
-                        ).reshape((1,))
+                        (
+                            loss_func(
+                                pred, pose_preds, target, in_range, uncertainty
+                            ).reshape((1,))
+                        )
+                        if target is not None
+                        else torch.tensor(torch.nan).reshape((1,))
                     )
-                    for loss_func in self.loss_funcs
+                    for loss_func, target, in_range, uncertainty in zip(
+                        self.loss_funcs, all_targets, all_in_ranges, all_uncertainties
+                    )
                 ]
                 losses = torch.cat(
                     [loss.to(self.device, dtype=torch.float32) for loss in losses]
                 )
 
+                # Index of which preds to use (don't filter based on nan losses bc that
+                #  might happen unintentionally and we want to catch those)
+                use_pred_idx = torch.tensor([t is not None for t in all_targets])
+
+                # Adjust loss weights as needed to rebalance for missing targets
+                use_eval_loss_weights = self.loss_weights.clone().detach()
+                use_eval_loss_weights[~use_pred_idx] = 0
+                use_eval_loss_weights = (
+                    use_eval_loss_weights / use_eval_loss_weights.sum()
+                )
+
                 # Calculate final loss based on loss weights
-                loss = losses.flatten().dot(self.eval_loss_weights)
+                loss = losses.flatten()[use_pred_idx].dot(
+                    use_eval_loss_weights[use_pred_idx]
+                )
 
                 # Update pred_tracker
                 for (
                     loss_val,
                     loss_config,
                     loss_wt,
+                    target_prop,
+                    target,
+                    in_range,
                 ) in zip(
                     losses,
                     self.loss_configs,
-                    self.eval_loss_weights,
+                    use_eval_loss_weights,
+                    self.target_props,
+                    all_targets,
+                    all_in_ranges,
                 ):
                     if target is None:
                         continue
@@ -1201,7 +1322,7 @@ class Trainer(BaseModel):
                         split="val",
                         compound_id=compound_id,
                         xtal_id=xtal_id,
-                        target_prop=self.target_prop,
+                        target_prop=target_prop,
                         target_val=target,
                         in_range=in_range,
                         uncertainty=uncertainty,
@@ -1220,35 +1341,53 @@ class Trainer(BaseModel):
                     xtal_id = "NA"
                     compound_id = compound
 
-                try:
-                    # convert to float to match other types
-                    target = torch.tensor(
-                        pose[self.target_prop], device=self.device
-                    ).float()
-                except KeyError:
+                all_targets = []
+                all_in_ranges = []
+                all_uncertainties = []
+                for target_prop in self.target_props:
+                    try:
+                        # convert to float to match other types
+                        target = torch.tensor(
+                            pose[target_prop], device=self.device
+                        ).float()
+                    except KeyError:
+                        # If there's no target val just skip this one, assume there will
+                        #  be other targets that do apply
+                        all_targets.append(None)
+                        all_in_ranges.append(None)
+                        all_uncertainties.append(None)
+
+                        continue
+                    in_range = (
+                        torch.tensor(
+                            pose[f"{target_prop}_range"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+                    uncertainty = (
+                        torch.tensor(
+                            pose[f"{target_prop}_stderr"], device=self.device
+                        ).float()
+                        if f"{target_prop}_range" in pose
+                        else None
+                    )
+
+                    all_targets.append(target)
+                    all_in_ranges.append(in_range)
+                    all_uncertainties.append(uncertainty)
+
+                # Make sure there's at least one target
+                if all([t is None for t in all_targets]):
                     print(
-                        f"{self.target_prop} not found in compound {compound}, skipping.",
+                        f"No targets found in compound {compound}, skipping.",
                         flush=True,
                     )
                     if self.log_file:
                         self.logger.info(
-                            f"{self.target_prop} not found in compound {compound}, skipping."
+                            f"No targets found in compound {compound}, skipping."
                         )
                     continue
-                in_range = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_range"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
-                uncertainty = (
-                    torch.tensor(
-                        pose[f"{self.target_prop}_stderr"], device=self.device
-                    ).float()
-                    if f"{self.target_prop}_range" in pose
-                    else None
-                )
 
                 if self.mtenn_model_config.model_type == ModelType.split:
                     # Make prediction and calculate loss
@@ -1271,28 +1410,53 @@ class Trainer(BaseModel):
 
                 losses = [
                     (
-                        loss_func(
-                            pred, pose_preds, target, in_range, uncertainty
-                        ).reshape((1,))
+                        (
+                            loss_func(
+                                pred, pose_preds, target, in_range, uncertainty
+                            ).reshape((1,))
+                        )
+                        if target is not None
+                        else torch.tensor(torch.nan).reshape((1,))
                     )
-                    for loss_func in self.loss_funcs
+                    for loss_func, target, in_range, uncertainty in zip(
+                        self.loss_funcs, all_targets, all_in_ranges, all_uncertainties
+                    )
                 ]
                 losses = torch.cat(
                     [loss.to(self.device, dtype=torch.float32) for loss in losses]
                 )
 
+                # Index of which preds to use (don't filter based on nan losses bc that
+                #  might happen unintentionally and we want to catch those)
+                use_pred_idx = torch.tensor([t is not None for t in all_targets])
+
+                # Adjust loss weights as needed to rebalance for missing targets
+                use_eval_loss_weights = self.loss_weights.clone().detach()
+                use_eval_loss_weights[~use_pred_idx] = 0
+                use_eval_loss_weights = (
+                    use_eval_loss_weights / use_eval_loss_weights.sum()
+                )
+
                 # Calculate final loss based on loss weights
-                loss = losses.flatten().dot(self.eval_loss_weights)
+                loss = losses.flatten()[use_pred_idx].dot(
+                    use_eval_loss_weights[use_pred_idx]
+                )
 
                 # Update pred_tracker
                 for (
                     loss_val,
                     loss_config,
                     loss_wt,
+                    target_prop,
+                    target,
+                    in_range,
                 ) in zip(
                     losses,
                     self.loss_configs,
-                    self.eval_loss_weights,
+                    use_eval_loss_weights,
+                    self.target_props,
+                    all_targets,
+                    all_in_ranges,
                 ):
                     if target is None:
                         continue
@@ -1303,7 +1467,7 @@ class Trainer(BaseModel):
                         split="test",
                         compound_id=compound_id,
                         xtal_id=xtal_id,
-                        target_prop=self.target_prop,
+                        target_prop=target_prop,
                         target_val=target,
                         in_range=in_range,
                         uncertainty=uncertainty,
@@ -1355,7 +1519,9 @@ class Trainer(BaseModel):
                 (self.output_dir / "ds_train.pkl").write_bytes(pkl.dumps(self.ds_train))
                 (self.output_dir / "ds_val.pkl").write_bytes(pkl.dumps(self.ds_val))
                 (self.output_dir / "ds_test.pkl").write_bytes(pkl.dumps(self.ds_test))
-                raise ValueError("Unrecoverable loss value reached.")
+                raise ValueError(
+                    f"Unrecoverable loss value reached {epoch_train_loss}."
+                )
 
             # Stop training if EarlyStopping says to
             if self.early_stopping:
@@ -1542,11 +1708,8 @@ class Trainer(BaseModel):
         ds_tables = []
 
         table_cols = ["crystal", "compound_id"]
-        table_cols += [
-            self.target_prop,
-            f"{self.target_prop}_range",
-            f"{self.target_prop}_stderr",
-        ]
+        for target_prop in self.target_props:
+            table_cols += [target_prop, f"{target_prop}_range", f"{target_prop}_stderr"]
         table_cols += ["date_created"]
         for ds in [self.ds_train, self.ds_val, self.ds_test]:
             table = wandb.Table(columns=table_cols)
