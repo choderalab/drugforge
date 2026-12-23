@@ -1,4 +1,7 @@
 import pytest
+
+import torch
+
 from drugforge.data.schema.complex import Complex
 from drugforge.data.schema.experimental import ExperimentalCompoundData
 from drugforge.data.schema.ligand import Ligand
@@ -43,11 +46,23 @@ def test_complex_to_pose_helper_exp_dict(complex_pdb, exp_dict):
         ligand_kwargs={"compound_name": "test1"},
     )
 
-    _ = DockedDataset._complex_to_pose(
+    pose = DockedDataset._complex_to_pose(
         comp,
         compound=("test1", "test1"),
         exp_dict=exp_dict,
         target_props=("pIC50", "tox"),
+    )
+
+    assert pose.target.shape == (1, 2)
+    assert pose.target_in_range.shape == (1, 2)
+    assert pose.target_stderr.shape == (1, 2)
+
+    assert torch.allclose(pose.target, torch.tensor([[5.2, 10]]))
+    assert torch.allclose(
+        pose.target_in_range, torch.tensor([[0, torch.nan]]), equal_nan=True
+    )
+    assert torch.allclose(
+        pose.target_stderr, torch.tensor([[0.3, torch.nan]]), equal_nan=True
     )
 
 
