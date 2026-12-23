@@ -180,7 +180,7 @@ class DockedDataset(Dataset):
         if for_e3nn:
             node_features = all_one_hot
         else:
-            node_features = all_z
+            node_features = all_z.reshape((-1, 1))
 
         # Gather target properties/uncertainties/range values
         target = []
