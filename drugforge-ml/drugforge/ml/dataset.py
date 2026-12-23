@@ -245,6 +245,8 @@ class DockedDataset(Dataset):
         extra_dict=None,
         num_workers=1,
         random_iter=False,
+        for_e3nn=False,
+        target_props=("pIC50",),
     ):
         """
         Parameters
@@ -291,6 +293,8 @@ class DockedDataset(Dataset):
             exp_dict=extra_dict,
             ignore_h=ignore_h,
             random_iter=random_iter,
+            for_e3nn=for_e3nn,
+            target_props=target_props,
         )
 
     def __len__(self):
@@ -558,6 +562,8 @@ class GroupedDockedDataset(Dataset):
         extra_dict=None,
         num_workers=1,
         random_iter=False,
+        for_e3nn=False,
+        target_props=("pIC50",),
     ):
         """
         Parameters
@@ -605,6 +611,8 @@ class GroupedDockedDataset(Dataset):
             exp_dict=extra_dict,
             ignore_h=ignore_h,
             random_iter=random_iter,
+            for_e3nn=for_e3nn,
+            target_props=target_props,
         )
 
     def __len__(self):
