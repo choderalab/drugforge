@@ -365,7 +365,7 @@ class DockedDataset(Dataset):
             str_idx_list = [i for c in idx for i in self.compounds[c]]
 
         str_list = [self.structures[i] for i in str_idx_list]
-        compounds = [s["compound"] for s in str_list]
+        compounds = [s.extra_info["compound"] for s in str_list]
         if return_list:
             return list(zip(compounds, str_list))
         else:
@@ -376,10 +376,10 @@ class DockedDataset(Dataset):
             rand_idx = random.sample(range(len(self.structures)), len(self.structures))
             for i in rand_idx:
                 s = self.structures[i]
-                yield (s["compound"], s)
+                yield (s.extra_info["compound"], s)
         else:
             for s in self.structures:
-                yield (s["compound"], s)
+                yield (s.extra_info["compound"], s)
 
 
 class SplitDockedDataset(DockedDataset):
@@ -899,7 +899,7 @@ class GraphDataset(Dataset):
             str_idx_list = [i for c in idx for i in self.compounds[c]]
 
         str_list = [self.structures[i] for i in str_idx_list]
-        compounds = [s["compound"] for s in str_list]
+        compounds = [s.extra_info["compound"] for s in str_list]
         if return_list:
             return list(zip(compounds, str_list))
         else:
@@ -907,7 +907,7 @@ class GraphDataset(Dataset):
 
     def __iter__(self):
         for s in self.structures:
-            yield (s["compound"], s)
+            yield (s.extra_info["compound"], s)
 
 
 def dataset_to_dataframe(dataset):
