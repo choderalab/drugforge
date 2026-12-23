@@ -132,6 +132,9 @@ class DockedDataset(Dataset):
         if exp_dict is None:
             exp_dict = {}
 
+        if target_props is None:
+            target_props = ()
+
         # First get target atom positions, atomic numbers, and B factors
         target_mol = comp.target.to_oemol()
         target_coords = target_mol.GetCoords()
@@ -191,13 +194,22 @@ class DockedDataset(Dataset):
             target_in_range += [torch.tensor(exp_dict.get(f"{prop}_range", torch.nan))]
             target_stderr += [torch.tensor(exp_dict.get(f"{prop}_stderr", torch.nan))]
 
+        if len(target) > 0:
+            target = torch.stack(target).reshape((1, -1))
+            target_in_range = torch.stack(target_in_range).reshape((1, -1))
+            target_stderr = torch.stack(target_stderr).reshape((1, -1))
+        else:
+            target = None
+            target_in_range = None
+            target_stderr = None
+
         pose = ModelInput(
             node_features=node_features,
             position=all_pos,
             ligand_index=all_lig,
-            target=torch.stack(target).reshape((1, -1)),
-            target_in_range=torch.stack(target_in_range).reshape((1, -1)),
-            target_stderr=torch.stack(target_stderr).reshape((1, -1)),
+            target=target,
+            target_in_range=target_in_range,
+            target_stderr=target_stderr,
             extra_info={"b": all_b, "compound": compound} | exp_dict,
         )
 
