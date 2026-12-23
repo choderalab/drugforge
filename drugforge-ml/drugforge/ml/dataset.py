@@ -123,7 +123,7 @@ class DockedDataset(Dataset):
         exp_dict=None,
         ignore_h=True,
         for_e3nn=False,
-        target_props=("pIC50"),
+        target_props=("pIC50",),
     ):
         """
         Helper function to convert a Complex to a pose.
