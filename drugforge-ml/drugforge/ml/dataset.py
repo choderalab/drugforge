@@ -40,7 +40,13 @@ class DockedDataset(Dataset):
 
     @classmethod
     def from_complexes(
-        cls, complexes: list[Complex], exp_dict=None, ignore_h=True, random_iter=False
+        cls,
+        complexes: list[Complex],
+        exp_dict=None,
+        ignore_h=True,
+        random_iter=False,
+        for_e3nn=False,
+        target_props=("pIC50",),
     ):
         """
         Build from a list of Complex objects.
@@ -101,7 +107,12 @@ class DockedDataset(Dataset):
 
             compound = (comp.target.target_name, comp.ligand.compound_name)
             pose = cls._complex_to_pose(
-                comp, compound=compound, exp_dict=comp_exp_dict, ignore_h=ignore_h
+                comp,
+                compound=compound,
+                exp_dict=comp_exp_dict,
+                ignore_h=ignore_h,
+                for_e3nn=for_e3nn,
+                target_props=target_props,
             )
             if pose is None:
                 continue
@@ -374,13 +385,25 @@ class SplitDockedDataset(DockedDataset):
     """
 
     @staticmethod
-    def _complex_to_pose(comp, compound=None, exp_dict=None, ignore_h=True):
+    def _complex_to_pose(
+        comp,
+        compound=None,
+        exp_dict=None,
+        ignore_h=True,
+        for_e3nn=False,
+        target_props=("pIC50",),
+    ):
         """
         Helper function to convert a Complex to a pose.
         """
         # First use already written code to do the actual parsing
         pose = DockedDataset._complex_to_pose(
-            comp=comp, compound=compound, exp_dict=exp_dict, ignore_h=ignore_h
+            comp=comp,
+            compound=compound,
+            exp_dict=exp_dict,
+            ignore_h=ignore_h,
+            for_e3nn=for_e3nn,
+            target_props=target_props,
         )
 
         # Get just the actual structural data
@@ -437,7 +460,13 @@ class GroupedDockedDataset(Dataset):
 
     @classmethod
     def from_complexes(
-        cls, complexes: list[Complex], exp_dict={}, ignore_h=True, random_iter=False
+        cls,
+        complexes: list[Complex],
+        exp_dict={},
+        ignore_h=True,
+        random_iter=False,
+        for_e3nn=False,
+        target_props=("pIC50",),
     ):
         """
         Build from a list of Complex objects.
@@ -474,7 +503,12 @@ class GroupedDockedDataset(Dataset):
                 comp_exp_dict = {}
             comp_exp_dict |= exp_dict.get(comp.ligand.compound_name, {})
             pose = DockedDataset._complex_to_pose(
-                comp, compound=compound, exp_dict=comp_exp_dict, ignore_h=ignore_h
+                comp,
+                compound=compound,
+                exp_dict=comp_exp_dict,
+                ignore_h=ignore_h,
+                for_e3nn=for_e3nn,
+                target_props=target_props,
             )
 
             # Calculate RMSD to ref if available
