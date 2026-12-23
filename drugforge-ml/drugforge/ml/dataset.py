@@ -525,11 +525,7 @@ class GroupedDockedDataset(Dataset):
                 structures[comp.ligand.compound_name]["poses"].append(pose)
             except KeyError:
                 # Take compound-level data from first pose
-                exp_data = {
-                    k: v
-                    for k, v in pose.items()
-                    if (not isinstance(v, torch.Tensor)) and (k != "ref_rmsd")
-                }
+                exp_data = {k: v for k, v in pose.extra_info.items() if k != "ref_rmsd"}
                 structures[comp.ligand.compound_name] = {"poses": [pose]} | exp_data
                 compound_ids.append(comp.ligand.compound_name)
 
