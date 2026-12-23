@@ -88,7 +88,7 @@ def test_docked_dataset_from_complexes(complex_pdb):
         ligand_kwargs={"compound_name": "test2"},
     )
 
-    dd = DockedDataset.from_complexes([c1, c2])
+    dd = DockedDataset.from_complexes([c1, c2], target_props=None)
 
     assert len(dd) == 2
 
@@ -108,6 +108,7 @@ def test_docked_dataset_from_files(complex_pdb):
     dd = DockedDataset.from_files(
         str_fns=[complex_pdb, complex_pdb],
         compounds=[("test1", "test1"), ("test2", "test2")],
+        target_props=None,
     )
 
     assert len(dd) == 2
@@ -134,7 +135,9 @@ def test_docked_dataset_random_iter(complex_pdb):
         for i in range(10)
     ]
 
-    dd = DockedDataset.from_complexes(all_complexes, random_iter=True)
+    dd = DockedDataset.from_complexes(
+        all_complexes, random_iter=True, target_props=None
+    )
 
     # Iterate through the list twice and make sure they're not the same (should pass
     #  unless we get really really unlucky)
