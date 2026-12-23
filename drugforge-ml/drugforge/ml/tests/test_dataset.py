@@ -159,7 +159,7 @@ def test_grouped_docked_dataset_from_complexes(complex_pdb):
         ligand_kwargs={"compound_name": "test"},
     )
 
-    ds = GroupedDockedDataset.from_complexes([c1, c2])
+    ds = GroupedDockedDataset.from_complexes([c1, c2], target_props=None)
 
     assert len(ds) == 1
 
@@ -183,6 +183,7 @@ def test_grouped_docked_dataset_from_files(complex_pdb):
         str_fns=[complex_pdb, complex_pdb],
         compounds=[("test1", "test"), ("test2", "test")],
         ignore_h=False,
+        target_props=None,
     )
 
     assert len(ds) == 1
