@@ -18,6 +18,18 @@ def ligand_sdf():
     return sdf
 
 
+def test_complex_to_pose_helper(complex_pdb):
+    comp = Complex.from_pdb(
+        complex_pdb,
+        target_kwargs={"target_name": "test1"},
+        ligand_kwargs={"compound_name": "test1"},
+    )
+
+    _ = DockedDataset._complex_to_pose(
+        comp, compound=("test1", "test1"), target_props=None
+    )
+
+
 def test_docked_dataset_from_complexes(complex_pdb):
     c1 = Complex.from_pdb(
         complex_pdb,
