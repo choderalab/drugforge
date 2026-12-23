@@ -753,15 +753,21 @@ class GraphDataset(Dataset):
                 compounds[compound].append(i)
             except KeyError:
                 compounds[compound] = [i]
-            structures.append(
-                {
-                    "smiles": smiles,
-                    "x": feature_tensor,
-                    "edge_index": bond_list_tensor,
-                    "compound": compound,
-                }
-                | lig_exp_dict
+
+            pose = ModelInput(
+                node_features=feature_tensor,
+                edge_index=bond_list_tensor,
+                extra_info={"smiles": smiles, "compound": compound} | lig_exp_dict,
             )
+
+            structures.append(pose)
+            # {
+            #     "smiles": smiles,
+            #     "x": feature_tensor,
+            #     "edge_index": bond_list_tensor,
+            #     "compound": compound,
+            # }
+            # | lig_exp_dict
 
         return cls(compounds, structures)
 
@@ -811,17 +817,29 @@ class GraphDataset(Dataset):
                 compounds[compound].append(i)
             except KeyError:
                 compounds[compound] = [i]
-            structures.append(
-                {
-                    "smiles": smiles,
-                    "x": feature_tensor,
-                    "edge_index": bond_list_tensor,
-                    "compound": compound,
-                }
+
+            pose = ModelInput(
+                node_features=feature_tensor,
+                edge_index=bond_list_tensor,
+                extra_info={"smiles": smiles, "compound": compound}
                 | exp_compound.experimental_data
                 | exp_dict.get(compound_id, {})
-                | {"date_created": exp_compound.date_created}
+                | {"date_created": exp_compound.date_created},
             )
+
+            structures.append(pose)
+
+            # structures.append(
+            #     {
+            #         "smiles": smiles,
+            #         "x": feature_tensor,
+            #         "edge_index": bond_list_tensor,
+            #         "compound": compound,
+            #     }
+            #     | exp_compound.experimental_data
+            #     | exp_dict.get(compound_id, {})
+            #     | {"date_created": exp_compound.date_created}
+            # )
 
         return cls(compounds, structures)
 
