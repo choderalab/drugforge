@@ -34,9 +34,14 @@ def test_complex_to_pose_helper_no_exp(complex_pdb):
         ligand_kwargs={"compound_name": "test1"},
     )
 
-    _ = DockedDataset._complex_to_pose(
+    pose = DockedDataset._complex_to_pose(
         comp, compound=("test1", "test1"), target_props=None
     )
+
+    # From PDB file
+    assert pose.node_features.shape == (4749, 1)
+    assert pose.position.shape == (4749, 3)
+    assert pose.ligand_index == torch.tensor([False] * 4716 + [True] * 33)
 
 
 def test_complex_to_pose_helper_exp_dict(complex_pdb, exp_dict):
@@ -52,6 +57,11 @@ def test_complex_to_pose_helper_exp_dict(complex_pdb, exp_dict):
         exp_dict=exp_dict,
         target_props=("pIC50", "tox"),
     )
+
+    # From PDB file
+    assert pose.node_features.shape == (4749, 1)
+    assert pose.position.shape == (4749, 3)
+    assert pose.ligand_index == torch.tensor([False] * 4716 + [True] * 33)
 
     assert pose.target.shape == (1, 2)
     assert pose.target_in_range.shape == (1, 2)
