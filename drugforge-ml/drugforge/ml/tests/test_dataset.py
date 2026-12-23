@@ -18,7 +18,13 @@ def ligand_sdf():
     return sdf
 
 
-def test_complex_to_pose_helper(complex_pdb):
+@pytest.fixture()
+def exp_dict():
+    # Two different targets, one with range and stderr, one without
+    return {"pIC50": 5.2, "pIC50_range": 0, "pIC50_stderr": 0.3, "tox": 10}
+
+
+def test_complex_to_pose_helper_no_exp(complex_pdb):
     comp = Complex.from_pdb(
         complex_pdb,
         target_kwargs={"target_name": "test1"},
@@ -27,6 +33,21 @@ def test_complex_to_pose_helper(complex_pdb):
 
     _ = DockedDataset._complex_to_pose(
         comp, compound=("test1", "test1"), target_props=None
+    )
+
+
+def test_complex_to_pose_helper_exp_dict(complex_pdb, exp_dict):
+    comp = Complex.from_pdb(
+        complex_pdb,
+        target_kwargs={"target_name": "test1"},
+        ligand_kwargs={"compound_name": "test1"},
+    )
+
+    _ = DockedDataset._complex_to_pose(
+        comp,
+        compound=("test1", "test1"),
+        exp_dict=exp_dict,
+        target_props=("pIC50", "tox"),
     )
 
 
