@@ -708,6 +708,7 @@ class GraphDataset(Dataset):
         ligands: list[Ligand],
         exp_dict: dict | None = None,
         smiles_featurizer=None,
+        target_props=("pIC50",),
     ):
         """
         Parameters
@@ -724,6 +725,9 @@ class GraphDataset(Dataset):
 
         if smiles_featurizer is None:
             smiles_featurizer = featurize_smiles
+
+        if target_props is None:
+            target_props = ()
 
         # Function for encoding SMILES to a graph
         compounds = {}
@@ -748,6 +752,31 @@ class GraphDataset(Dataset):
                 lig_exp_dict = {}
             lig_exp_dict |= exp_dict.get(compound_id, {})
 
+            # Gather target properties/uncertainties/range values
+            target = []
+            target_in_range = []
+            target_stderr = []
+            for prop in target_props:
+                if prop not in lig_exp_dict:
+                    raise ValueError(f"property {prop} not found in lig_exp_dict")
+
+                target += [torch.tensor(lig_exp_dict[prop])]
+                target_in_range += [
+                    torch.tensor(lig_exp_dict.get(f"{prop}_range", torch.nan))
+                ]
+                target_stderr += [
+                    torch.tensor(lig_exp_dict.get(f"{prop}_stderr", torch.nan))
+                ]
+
+            if len(target) > 0:
+                target = torch.stack(target).reshape((1, -1))
+                target_in_range = torch.stack(target_in_range).reshape((1, -1))
+                target_stderr = torch.stack(target_stderr).reshape((1, -1))
+            else:
+                target = None
+                target_in_range = None
+                target_stderr = None
+
             # Add data
             try:
                 compounds[compound].append(i)
@@ -757,6 +786,9 @@ class GraphDataset(Dataset):
             pose = ModelInput(
                 node_features=feature_tensor,
                 edge_index=bond_list_tensor,
+                target=target,
+                target_in_range=target_in_range,
+                target_stderr=target_stderr,
                 extra_info={"smiles": smiles, "compound": compound} | lig_exp_dict,
             )
 
@@ -776,6 +808,8 @@ class GraphDataset(Dataset):
         cls,
         exp_compounds,
         exp_dict: dict | None = None,
+        smiles_featurizer=None,
+        target_props=("pIC50",),
     ):
         """
         Parameters
@@ -788,10 +822,14 @@ class GraphDataset(Dataset):
             a ligand witht that compound_id
 
         """
-        from drugforge.data.backend.openeye import featurize_smiles
-
         if exp_dict is None:
             exp_dict = {}
+
+        if smiles_featurizer is None:
+            smiles_featurizer = featurize_smiles
+
+        if target_props is None:
+            target_props = ()
 
         compounds = {}
         structures = []
@@ -812,6 +850,31 @@ class GraphDataset(Dataset):
             if exp_compound.date_created:
                 lig_exp_dict |= {"date_created": exp_compound.date_created}
 
+            # Gather target properties/uncertainties/range values
+            target = []
+            target_in_range = []
+            target_stderr = []
+            for prop in target_props:
+                if prop not in lig_exp_dict:
+                    raise ValueError(f"property {prop} not found in lig_exp_dict")
+
+                target += [torch.tensor(lig_exp_dict[prop])]
+                target_in_range += [
+                    torch.tensor(lig_exp_dict.get(f"{prop}_range", torch.nan))
+                ]
+                target_stderr += [
+                    torch.tensor(lig_exp_dict.get(f"{prop}_stderr", torch.nan))
+                ]
+
+            if len(target) > 0:
+                target = torch.stack(target).reshape((1, -1))
+                target_in_range = torch.stack(target_in_range).reshape((1, -1))
+                target_stderr = torch.stack(target_stderr).reshape((1, -1))
+            else:
+                target = None
+                target_in_range = None
+                target_stderr = None
+
             # Add data
             try:
                 compounds[compound].append(i)
@@ -821,10 +884,10 @@ class GraphDataset(Dataset):
             pose = ModelInput(
                 node_features=feature_tensor,
                 edge_index=bond_list_tensor,
-                extra_info={"smiles": smiles, "compound": compound}
-                | exp_compound.experimental_data
-                | exp_dict.get(compound_id, {})
-                | {"date_created": exp_compound.date_created},
+                target=target,
+                target_in_range=target_in_range,
+                target_stderr=target_stderr,
+                extra_info={"smiles": smiles, "compound": compound} | lig_exp_dict,
             )
 
             structures.append(pose)
