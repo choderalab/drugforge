@@ -95,13 +95,13 @@ def test_docked_dataset_from_complexes(complex_pdb):
     it = iter(dd)
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test1"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test2"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
 
 def test_docked_dataset_from_files(complex_pdb):
@@ -116,13 +116,13 @@ def test_docked_dataset_from_files(complex_pdb):
     it = iter(dd)
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test1"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test2"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
 
 def test_docked_dataset_random_iter(complex_pdb):
@@ -168,14 +168,14 @@ def test_grouped_docked_dataset_from_complexes(complex_pdb):
     assert len(pose_list["poses"]) == 2
 
     pose = pose_list["poses"][0]
-    assert pose["compound"] == ("test1", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.extra_info["compound"] == ("test1", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     pose = pose_list["poses"][1]
-    assert pose["compound"] == ("test2", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.extra_info["compound"] == ("test2", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
 
 def test_grouped_docked_dataset_from_files(complex_pdb):
@@ -193,14 +193,14 @@ def test_grouped_docked_dataset_from_files(complex_pdb):
     assert len(pose_list["poses"]) == 2
 
     pose = pose_list["poses"][0]
-    assert pose["compound"] == ("test1", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.extra_info["compound"] == ("test1", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     pose = pose_list["poses"][1]
-    assert pose["compound"] == ("test2", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.extra_info["compound"] == ("test2", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
 
 def test_graph_dataset_from_ligands(ligand_sdf, tmp_path):
