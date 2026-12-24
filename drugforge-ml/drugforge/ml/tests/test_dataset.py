@@ -215,8 +215,8 @@ def test_graph_dataset_from_ligands(ligand_sdf, tmp_path):
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test1"
-    assert pose.node_features.shape[0] == 30
-    assert pose.edge_index is not None
+    assert pose.node_features.shape == (31, 150)
+    assert pose.edge_index.shape == (2, 99)
 
     # assert "x" in pose
     # assert "edge_index" in pose
@@ -224,8 +224,8 @@ def test_graph_dataset_from_ligands(ligand_sdf, tmp_path):
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test2"
-    assert pose.node_features.shape[0] == 30
-    assert pose.edge_index is not None
+    assert pose.node_features.shape == (31, 150)
+    assert pose.edge_index.shape == (2, 99)
 
     # assert "x" in pose
     # assert "edge_index" in pose
@@ -254,8 +254,8 @@ def test_graph_dataset_from_exp_compounds(ligand_sdf, tmp_path):
     assert pose.target == torch.tensor(5.1)
     assert pose.target_in_range == torch.tensor(0)
     assert pose.target_stderr == torch.tensor(0.3)
-    assert pose.node_features.shape[0] == 30
-    assert pose.edge_index is not None
+    assert pose.node_features.shape == (31, 150)
+    assert pose.edge_index.shape == (2, 99)
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
@@ -263,5 +263,5 @@ def test_graph_dataset_from_exp_compounds(ligand_sdf, tmp_path):
     assert pose.target == torch.tensor(5.1)
     assert pose.target_in_range == torch.tensor(0)
     assert pose.target_stderr == torch.tensor(0.3)
-    assert pose.node_features.shape[0] == 30
-    assert pose.edge_index is not None
+    assert pose.node_features.shape == (31, 150)
+    assert pose.edge_index.shape == (2, 99)
