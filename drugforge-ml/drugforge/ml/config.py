@@ -28,6 +28,7 @@ from drugforge.ml.early_stopping import (
     ProgressQuotientEarlyStopping,
     ThresholdEarlyStopping,
 )
+from mtenn.data import to_device
 from pydantic import (
     BaseModel,
     Field,
@@ -389,6 +390,12 @@ class DatasetConfig(ConfigBase):
         False, description="Randomly iterate through the dataset each time."
     )
 
+    # Target properties, can be set to None if this is dataset will be used for
+    #  inference only
+    target_props: set[str] | None = Field(
+        ("pIC50",), description="Target properties of the dataset."
+    )
+
     model_config = {"arbitrary_types_allowed": True}
 
     @field_serializer("device", when_used="always")
@@ -462,12 +469,11 @@ class DatasetConfig(ConfigBase):
                 ("include" not in kwargs)
                 or (kwargs["include"] is None)
                 or (check_field not in kwargs["include"])
-            ):
-                if not export_field:
-                    try:
-                        kwargs["exclude"].add(check_field)
-                    except (KeyError, AttributeError):
-                        kwargs["exclude"] = {check_field}
+            ) and (not export_field):
+                try:
+                    kwargs["exclude"].add(check_field)
+                except (KeyError, AttributeError):
+                    kwargs["exclude"] = {check_field}
 
         return super().model_dump(**kwargs)
 
@@ -479,12 +485,11 @@ class DatasetConfig(ConfigBase):
                 ("include" not in kwargs)
                 or (kwargs["include"] is None)
                 or (check_field not in kwargs["include"])
-            ):
-                if not export_field:
-                    try:
-                        kwargs["exclude"].add(check_field)
-                    except (KeyError, AttributeError):
-                        kwargs["exclude"] = {check_field}
+            ) and (not export_field):
+                try:
+                    kwargs["exclude"].add(check_field)
+                except (KeyError, AttributeError):
+                    kwargs["exclude"] = {check_field}
 
         return super().model_dump_json(**kwargs)
 
@@ -667,40 +672,48 @@ class DatasetConfig(ConfigBase):
                 ds = DatasetConfig.fix_e3nn_labels(ds, grouped=self.grouped)
 
             # Shuttle data to desired device
-            for _, d in ds:
-                for k, v in d.items():
-                    try:
-                        d[k] = v.to(self.device)
-                    except AttributeError:
-                        # Not a tensor so just let it go
-                        pass
+            if self.grouped:
+                for compound_dict in ds.structures.values():
+                    compound_dict["poses"] = to_device(
+                        compound_dict["poses"], self.device
+                    )
+            else:
+                ds.structures = to_device(ds.structures, self.device)
 
             return ds
 
         # Build directly from Complexes/Ligands
         match self.ds_type:
             case DatasetType.graph:
-                ds = GraphDataset.from_ligands(self.input_data, exp_dict=self.exp_data)
+                ds = GraphDataset.from_ligands(
+                    self.input_data,
+                    exp_dict=self.exp_data,
+                    target_props=self.target_props,
+                )
             case DatasetType.structural:
                 if self.grouped:
                     ds = GroupedDockedDataset.from_complexes(
                         self.input_data,
                         exp_dict=self.exp_data,
                         random_iter=self.random_iter,
+                        for_e3nn=self.for_e3nn,
+                        target_props=self.target_props,
                     )
                 else:
                     ds = DockedDataset.from_complexes(
                         self.input_data,
                         exp_dict=self.exp_data,
                         random_iter=self.random_iter,
+                        for_e3nn=self.for_e3nn,
+                        target_props=self.target_props,
                     )
-                if self.for_e3nn:
-                    ds = DatasetConfig.fix_e3nn_labels(ds, grouped=self.grouped)
             case DatasetType.split:
                 ds = SplitDockedDataset.from_complexes(
                     self.input_data,
                     exp_dict=self.exp_data,
                     random_iter=self.random_iter,
+                    for_e3nn=self.for_e3nn,
+                    target_props=self.target_props,
                 )
             case other:
                 raise ValueError(f"Unknwon dataset type {other}.")
@@ -716,13 +729,12 @@ class DatasetConfig(ConfigBase):
                 self.cache_file.write_bytes(pkl.dumps(ds))
 
         # Shuttle data to desired device
-        for _, d in ds:
-            for k, v in d.items():
-                try:
-                    d[k] = v.to(self.device)
-                except AttributeError:
-                    # Not a tensor so just let it go
-                    pass
+        if self.grouped:
+            for compound_dict in ds.structures.values():
+                compound_dict["poses"] = to_device(compound_dict["poses"], self.device)
+        else:
+            ds.structures = to_device(ds.structures, self.device)
+
         return ds
 
     @staticmethod
@@ -1056,7 +1068,7 @@ class DatasetSplitterConfig(ConfigBase):
             iter_list = ds.structures
         for i, iter_item in enumerate(iter_list):
             try:
-                date_created = iter_item["date_created"]
+                date_created = iter_item.extra_info["date_created"]
             except KeyError:
                 raise ValueError("Dataset doesn't contain dates.")
             try:

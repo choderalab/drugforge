@@ -38,7 +38,9 @@ def test_docked_dataset_config(complex_pdb):
         ligand_kwargs={"compound_name": "test2"},
     )
 
-    config = DatasetConfig(ds_type=DatasetType.structural, input_data=[c1, c2])
+    config = DatasetConfig(
+        ds_type=DatasetType.structural, input_data=[c1, c2], target_props=None
+    )
     dd = config.build()
     assert isinstance(dd, DockedDataset)
 
@@ -47,13 +49,13 @@ def test_docked_dataset_config(complex_pdb):
     it = iter(dd)
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test1"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test2"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[1] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[1] > 0
 
 
 def test_docked_dataset_config_exp_dict(complex_pdb):
@@ -81,15 +83,15 @@ def test_docked_dataset_config_exp_dict(complex_pdb):
     it = iter(dd)
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test1"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
-    assert pose["pIC50"] == 5
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
+    assert pose.target == 5
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == compound_id == "test2"
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[1] > 0
-    assert pose["pIC50"] == 6
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[1] > 0
+    assert pose.target == 6
 
 
 def test_grouped_docked_dataset_config(complex_pdb):
@@ -105,7 +107,10 @@ def test_grouped_docked_dataset_config(complex_pdb):
     )
 
     config = DatasetConfig(
-        ds_type=DatasetType.structural, input_data=[c1, c2], grouped=True
+        ds_type=DatasetType.structural,
+        input_data=[c1, c2],
+        grouped=True,
+        target_props=None,
     )
     dd = config.build()
     assert isinstance(dd, GroupedDockedDataset)
@@ -118,13 +123,13 @@ def test_grouped_docked_dataset_config(complex_pdb):
 
     pose = pose_list["poses"][0]
     assert pose_list["compound"] == ("test1", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
     pose = pose_list["poses"][1]
-    assert pose["compound"] == ("test2", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
+    assert pose.extra_info["compound"] == ("test2", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
 
 
 def test_grouped_docked_dataset_config_exp_dict(complex_pdb):
@@ -157,23 +162,25 @@ def test_grouped_docked_dataset_config_exp_dict(complex_pdb):
     assert len(pose_list["poses"]) == 2
 
     pose = pose_list["poses"][0]
-    assert pose["compound"] == ("test1", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
-    assert pose["pIC50"] == 5
+    assert pose.extra_info["compound"] == ("test1", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
+    assert pose.target == 5
 
     pose = pose_list["poses"][1]
-    assert pose["compound"] == ("test2", "test")
-    assert pose["pos"].shape[0] == len(pose["z"]) == len(pose["lig"])
-    assert pose["pos"].shape[0] > 0
-    assert pose["pIC50"] == 5
+    assert pose.extra_info["compound"] == ("test2", "test")
+    assert pose.position.shape[0] == len(pose.node_features) == len(pose.ligand_index)
+    assert pose.position.shape[0] > 0
+    assert pose.target == 5
 
 
 def test_graph_dataset_config(ligand_sdf):
     lig1 = Ligand.from_sdf(ligand_sdf, compound_name="test1")
     lig2 = Ligand.from_sdf(ligand_sdf, compound_name="test2")
 
-    config = DatasetConfig(ds_type=DatasetType.graph, input_data=[lig1, lig2])
+    config = DatasetConfig(
+        ds_type=DatasetType.graph, input_data=[lig1, lig2], target_props=None
+    )
     dd = config.build()
     assert isinstance(dd, GraphDataset)
 
@@ -183,14 +190,14 @@ def test_graph_dataset_config(ligand_sdf):
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test1"
-    assert "x" in pose
-    assert "edge_index" in pose
+    assert pose.node_features is not None
+    assert pose.edge_index is not None
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test2"
-    assert "x" in pose
-    assert "edge_index" in pose
+    assert pose.node_features is not None
+    assert pose.edge_index is not None
 
 
 def test_graph_dataset_config_exp_dict(ligand_sdf):
@@ -211,21 +218,23 @@ def test_graph_dataset_config_exp_dict(ligand_sdf):
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test1"
-    assert pose["pIC50"] == 5
-    assert "x" in pose
-    assert "edge_index" in pose
+    assert pose.target == 5
+    assert pose.node_features is not None
+    assert pose.edge_index is not None
 
     (xtal_id, compound_id), pose = next(it)
     assert xtal_id == "NA"
     assert compound_id == "test2"
-    assert pose["pIC50"] == 6
-    assert "x" in pose
-    assert "edge_index" in pose
+    assert pose.target == 6
+    assert pose.node_features is not None
+    assert pose.edge_index is not None
 
 
 def test_random_splitting_no_seed(ligand_sdf):
     ligands = [Ligand.from_sdf(ligand_sdf, compound_name=f"test{i}") for i in range(10)]
-    dd = DatasetConfig(ds_type=DatasetType.graph, input_data=ligands).build()
+    dd = DatasetConfig(
+        ds_type=DatasetType.graph, input_data=ligands, target_props=None
+    ).build()
 
     splitter = DatasetSplitterConfig(split_type=DatasetSplitterType.random)
 
@@ -238,7 +247,10 @@ def test_random_splitting_no_seed(ligand_sdf):
     except AssertionError as e:
         print([(len(sp[0]), len(sp[1]), len(sp[2])) for sp in all_splits], flush=True)
         print(
-            [[pose["compound"][1] for (_, pose) in d] for d in next(iter(all_splits))],
+            [
+                [pose.extra_info["compound"][1] for (_, pose) in d]
+                for d in next(iter(all_splits))
+            ],
             flush=True,
         )
         raise e
@@ -249,12 +261,12 @@ def test_random_splitting_no_seed(ligand_sdf):
     for sp in all_splits:
         sp_compounds = set()
         for d in sp:
-            sp_compounds.update([pose["compound"][1] for (_, pose) in d])
+            sp_compounds.update([pose.extra_info["compound"][1] for (_, pose) in d])
         assert len(sp_compounds) == 10
 
     # Make sure that not all splits are the same
     all_train_compound_ids = [
-        {pose["compound"][1] for (_, pose) in sp[0]} for sp in all_splits
+        {pose.extra_info["compound"][1] for (_, pose) in sp[0]} for sp in all_splits
     ]
     shared_train_compound_ids = reduce(
         lambda s1, s2: s1.intersection(s2), all_train_compound_ids
@@ -264,7 +276,9 @@ def test_random_splitting_no_seed(ligand_sdf):
 
 def test_random_splitting_set_seed(ligand_sdf):
     ligands = [Ligand.from_sdf(ligand_sdf, compound_name=f"test{i}") for i in range(10)]
-    dd = DatasetConfig(ds_type=DatasetType.graph, input_data=ligands).build()
+    dd = DatasetConfig(
+        ds_type=DatasetType.graph, input_data=ligands, target_props=None
+    ).build()
 
     splitter = DatasetSplitterConfig(
         split_type=DatasetSplitterType.random, rand_seed=42
@@ -279,7 +293,10 @@ def test_random_splitting_set_seed(ligand_sdf):
     except AssertionError as e:
         print([(len(sp[0]), len(sp[1]), len(sp[2])) for sp in all_splits], flush=True)
         print(
-            [[pose["compound"][1] for (_, pose) in d] for d in next(iter(all_splits))],
+            [
+                [pose.extra_info["compound"][1] for (_, pose) in d]
+                for d in next(iter(all_splits))
+            ],
             flush=True,
         )
         raise e
@@ -290,12 +307,12 @@ def test_random_splitting_set_seed(ligand_sdf):
     for sp in all_splits:
         sp_compounds = set()
         for d in sp:
-            sp_compounds.update([pose["compound"][1] for (_, pose) in d])
+            sp_compounds.update([pose.extra_info["compound"][1] for (_, pose) in d])
         assert len(sp_compounds) == 10
 
     # Make sure that not all splits are the same
     all_train_compound_ids = [
-        {pose["compound"][1] for (_, pose) in sp[0]} for sp in all_splits
+        {pose.extra_info["compound"][1] for (_, pose) in sp[0]} for sp in all_splits
     ]
     shared_train_compound_ids = reduce(
         lambda s1, s2: s1.intersection(s2), all_train_compound_ids
@@ -312,15 +329,18 @@ def test_temporal_splitting(ligand_sdf):
     }
 
     dd = DatasetConfig(
-        ds_type=DatasetType.graph, input_data=ligands, exp_data=exp_data
+        ds_type=DatasetType.graph,
+        input_data=ligands,
+        exp_data=exp_data,
+        target_props=None,
     ).build()
 
     splitter = DatasetSplitterConfig(split_type=DatasetSplitterType.temporal)
 
     ds_train, ds_val, ds_test = splitter.split(dd)
 
-    assert {pose["compound"][1] for (_, pose) in ds_train} == {
+    assert {pose.extra_info["compound"][1] for (_, pose) in ds_train} == {
         f"test{i}" for i in range(8)
     }
-    assert {pose["compound"][1] for (_, pose) in ds_val} == {"test8"}
-    assert {pose["compound"][1] for (_, pose) in ds_test} == {"test9"}
+    assert {pose.extra_info["compound"][1] for (_, pose) in ds_val} == {"test8"}
+    assert {pose.extra_info["compound"][1] for (_, pose) in ds_test} == {"test9"}
