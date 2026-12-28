@@ -35,7 +35,10 @@ def test_manual_split_docked_dataset(complex_pdb):
     )
 
     ds = DatasetConfig(
-        ds_type=DatasetType.structural, input_data=[c1, c2, c3], grouped=False
+        ds_type=DatasetType.structural,
+        input_data=[c1, c2, c3],
+        grouped=False,
+        target_props=None,
     ).build()
 
     ds_splitter = DatasetSplitterConfig(
@@ -66,7 +69,9 @@ def test_manual_split_graph_dataset(ligand_sdf):
     lig2 = Ligand.from_sdf(ligand_sdf, compound_name="test2")
     lig3 = Ligand.from_sdf(ligand_sdf, compound_name="test3")
 
-    ds = DatasetConfig(ds_type=DatasetType.graph, input_data=[lig1, lig2, lig3]).build()
+    ds = DatasetConfig(
+        ds_type=DatasetType.graph, input_data=[lig1, lig2, lig3], target_props=None
+    ).build()
 
     ds_splitter = DatasetSplitterConfig(
         split_type="manual",
