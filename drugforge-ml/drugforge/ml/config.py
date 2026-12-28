@@ -1122,11 +1122,11 @@ class DatasetSplitterConfig(ConfigBase):
         else:
             iter_list = ds.structures
         for i, iter_item in enumerate(iter_list):
-            if iter_item["compound"] in self.split_dict["train"]:
+            if iter_item.extra_info["compound"] in self.split_dict["train"]:
                 split = "train"
-            elif iter_item["compound"] in self.split_dict["val"]:
+            elif iter_item.extra_info["compound"] in self.split_dict["val"]:
                 split = "val"
-            elif iter_item["compound"] in self.split_dict["test"]:
+            elif iter_item.extra_info["compound"] in self.split_dict["test"]:
                 split = "test"
             else:
                 continue
